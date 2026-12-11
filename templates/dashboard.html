@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Welcome, {{ session['username'] }}</h2>
+  <p>Your Balance:</p>
+  <p class="balance">{{ balance }} credits</p>
+</div>
+{% endblock %}
