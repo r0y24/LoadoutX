@@ -1,5 +1,7 @@
 import os
-from functools import wraps
+import secrets
+import hashlib
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -105,6 +107,91 @@ def dashboard():
     cursor.close()
     conn.close()
     return render_template("dashboard.html", balance=wallet["credit_balance"])
+
+
+def now_utc():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    reset_link = None
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        email = request.form["email"].strip()
+
+        conn = get_connection()
+        cursor = conn.cursor(dictionary=True)
+        try:
+            cursor.execute(
+                "SELECT user_id FROM users WHERE username = %s AND email = %s",
+                (username, email),
+            )
+            user = cursor.fetchone()
+            if user:
+                token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(token.encode()).hexdigest()
+                expires = now_utc() + timedelta(minutes=15)
+                # cancel any older unused links for this user
+                cursor.execute(
+                    "UPDATE password_resets SET used = 1 WHERE user_id = %s AND used = 0",
+                    (user["user_id"],),
+                )
+                cursor.execute(
+                    "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (%s, %s, %s)",
+                    (user["user_id"], token_hash, expires),
+                )
+                conn.commit()
+                reset_link = url_for("reset_password", token=token)
+            else:
+                flash("No account matches that username and email.")
+        finally:
+            cursor.close()
+            conn.close()
+
+    return render_template("forgot_password.html", reset_link=reset_link)
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT reset_id, user_id, expires_at, used FROM password_resets WHERE token_hash = %s",
+            (token_hash,),
+        )
+        row = cursor.fetchone()
+
+        if not row or row["used"] or row["expires_at"] < now_utc():
+            flash("This reset link is invalid or has expired.")
+            return redirect(url_for("forgot_password"))
+
+        if request.method == "POST":
+            password = request.form["password"]
+            confirm = request.form["confirm"]
+            if len(password) < 6:
+                flash("Password must be at least 6 characters.")
+            elif password != confirm:
+                flash("Passwords do not match.")
+            else:
+                cursor.execute(
+                    "UPDATE users SET password_hash = %s WHERE user_id = %s",
+                    (generate_password_hash(password), row["user_id"]),
+                )
+                cursor.execute(
+                    "UPDATE password_resets SET used = 1 WHERE reset_id = %s",
+                    (row["reset_id"],),
+                )
+                conn.commit()
+                flash("Password changed! Please log in.")
+                return redirect(url_for("login"))
+    finally:
+        cursor.close()
+        conn.close()
+
+    return render_template("reset_password.html")
 
 
 @app.route("/logout")
