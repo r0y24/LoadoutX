@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>My Inventory</h2>
+  <table>
+    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th></tr>
+    {% for i in items %}
+    <tr>
+      <td>{{ i.skin_name }}</td>
+      <td>{{ i.weapon_type }}</td>
+      <td>{{ i.item_condition }}</td>
+      <td>{{ i.estimated_price }}</td>
+      <td>{{ i.status }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p>Total value: <span class="balance">{{ total }} credits</span></p>
+</div>
+{% endblock %}

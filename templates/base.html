@@ -9,7 +9,22 @@
   <nav>
     <span class="logo">LoadoutX</span>
     {% if session.get('username') %}
-      <span>{{ session['username'] }} | <a href="{{ url_for('logout') }}">Logout</a></span>
+      <div class="nav-right">
+        {% if nav_balance is not none %}
+          <span class="nav-balance">{{ nav_balance }} credits</span>
+        {% endif %}
+        <div class="profile">
+          <button type="button" id="profile-btn">
+            <span class="avatar">{{ session['username'][0]|upper }}</span>
+            <strong class="uname">{{ session['username'] }}</strong>
+            <span class="caret">&#9662;</span>
+          </button>
+          <div class="dropdown" id="profile-menu">
+            <a href="{{ url_for('inventory') }}">Inventory</a>
+            <a href="{{ url_for('logout') }}">Logout</a>
+          </div>
+        </div>
+      </div>
     {% endif %}
   </nav>
 
@@ -22,5 +37,20 @@
 
     {% block content %}{% endblock %}
   </main>
+  
+    <script>
+    (function () {
+      const profileBtn = document.getElementById('profile-btn');
+      const profileMenu = document.getElementById('profile-menu');
+      if (!profileBtn) return;
+      profileBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        profileMenu.classList.toggle('open');
+      });
+      document.addEventListener('click', function () {
+        profileMenu.classList.remove('open');
+      });
+    })();
+  </script>
 </body>
 </html>

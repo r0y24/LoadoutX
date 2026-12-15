@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>Choose your items</h2>
+  <p>Tick the skins you own and pick each one's condition. Selected: <span id="count">0</span></p>
+  <form method="POST">
+    {% for weapon, skins in catalog|groupby('weapon_type') %}
+      <h3>{{ weapon }}</h3>
+      {% for s in skins %}
+        <div class="pick-row">
+          <label class="pick">
+            <input type="checkbox" name="item_ids" value="{{ s.item_id }}">
+            {{ s.skin_name }}
+          </label>
+          <select name="condition_{{ s.item_id }}" data-base="{{ s.base_price }}">
+            {% for c in conditions %}
+              <option value="{{ c.condition_name }}" {% if c.condition_name == 'Field-Tested' %}selected{% endif %}>{{ c.condition_name }}</option>
+            {% endfor %}
+          </select>
+          <span class="price"></span>
+        </div>
+      {% endfor %}
+    {% endfor %}
+    <button type="submit" id="submit-btn" disabled>Confirm selection</button>
+  </form>
+</div>
+
+<script>
+  const mult = {{ multipliers|tojson }};
+  const boxes = document.querySelectorAll('input[name="item_ids"]');
+  const selects = document.querySelectorAll('.pick-row select');
+  const countEl = document.getElementById('count');
+  const btn = document.getElementById('submit-btn');
+
+  function updatePrices() {
+    document.querySelectorAll('.pick-row').forEach(row => {
+      const sel = row.querySelector('select');
+      const price = parseFloat(sel.dataset.base) * mult[sel.value];
+      row.querySelector('.price').textContent = price.toFixed(2) + ' credits';
+    });
+  }
+
+  function updateCount() {
+    const checked = document.querySelectorAll('input[name="item_ids"]:checked').length;
+    countEl.textContent = checked;
+    btn.disabled = checked === 0;
+  }
+
+  boxes.forEach(b => b.addEventListener('change', updateCount));
+  selects.forEach(s => s.addEventListener('change', updatePrices));
+  updatePrices();
+  updateCount();
+</script>
+{% endblock %}

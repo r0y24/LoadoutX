@@ -2,6 +2,7 @@ import os
 import secrets
 import hashlib
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -21,6 +22,33 @@ def login_required(view):
             return redirect(url_for("login"))
         return view(*args, **kwargs)
     return wrapped
+
+
+# How many items a user owns (0 means they have not picked their items yet)
+def count_inventory(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM inventory_items WHERE user_id = %s", (user_id,))
+    (n,) = cursor.fetchone()
+    cursor.close()
+    conn.close()
+    return n
+
+
+@app.context_processor
+def inject_balance():
+    if "user_id" not in session:
+        return {}
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT credit_balance FROM virtual_wallets WHERE user_id = %s",
+        (session["user_id"],),
+    )
+    row = cursor.fetchone()
+    cursor.close()
+    conn.close()
+    return {"nav_balance": row[0] if row else None}
 
 
 @app.route("/")
@@ -87,6 +115,9 @@ def login():
         if user and check_password_hash(user["password_hash"], password):
             session["user_id"] = user["user_id"]
             session["username"] = user["username"]
+            # First login: the user has no items yet, so let them pick
+            if count_inventory(user["user_id"]) == 0:
+                return redirect(url_for("select_items"))
             return redirect(url_for("dashboard"))
 
         flash("Invalid username/email or password.")  # same message for both errors
@@ -97,6 +128,10 @@ def login():
 @app.route("/dashboard")
 @login_required
 def dashboard():
+    # Nobody can skip the item selection by typing /dashboard
+    if count_inventory(session["user_id"]) == 0:
+        return redirect(url_for("select_items"))
+
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
     cursor.execute(
@@ -107,6 +142,98 @@ def dashboard():
     cursor.close()
     conn.close()
     return render_template("dashboard.html", balance=wallet["credit_balance"])
+
+
+@app.route("/select-items", methods=["GET", "POST"])
+@login_required
+def select_items():
+    user_id = session["user_id"]
+    if count_inventory(user_id) > 0:
+        return redirect(url_for("inventory"))  # selection is only for the first time
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        # All conditions and their price multipliers (Factory New = 1.00, etc.)
+        cursor.execute(
+            "SELECT condition_name, price_multiplier FROM item_conditions ORDER BY price_multiplier DESC"
+        )
+        conditions = cursor.fetchall()
+        multipliers = {c["condition_name"]: c["price_multiplier"] for c in conditions}
+
+        if request.method == "POST":
+            try:
+                ids = {int(i) for i in request.form.getlist("item_ids")}
+            except ValueError:
+                ids = set()
+
+            # Condition chosen for each ticked skin
+            chosen = {i: request.form.get(f"condition_{i}") for i in ids}
+
+            if len(ids) == 0:
+                flash("Please choose at least one item.")
+            elif any(c not in multipliers for c in chosen.values()):
+                flash("Please choose a valid condition for every selected item.")
+            else:
+                marks = ",".join(["%s"] * len(ids))
+                cursor.execute(
+                    f"SELECT item_id, base_price FROM cs2_items WHERE item_id IN ({marks})",
+                    tuple(ids),
+                )
+                found = cursor.fetchall()
+                if len(found) != len(ids):
+                    flash("One or more selected items are invalid.")
+                else:
+                    for row in found:
+                        condition = chosen[row["item_id"]]
+                        price = (row["base_price"] * multipliers[condition]).quantize(Decimal("0.01"))
+                        cursor.execute(
+                            """INSERT INTO inventory_items
+                               (user_id, item_id, item_condition, estimated_price)
+                               VALUES (%s, %s, %s, %s)""",
+                            (user_id, row["item_id"], condition, price),
+                        )
+                    conn.commit()  # all selected items are saved together
+                    flash("Your inventory is ready!")
+                    return redirect(url_for("inventory"))
+
+        cursor.execute(
+            """SELECT item_id, skin_name, weapon_type, base_price
+               FROM cs2_items ORDER BY weapon_type, skin_name"""
+        )
+        catalog = cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
+
+    multipliers_js = {name: float(m) for name, m in multipliers.items()}
+    return render_template(
+        "select_items.html",
+        catalog=catalog,
+        conditions=conditions,
+        multipliers=multipliers_js,
+    )
+
+
+@app.route("/inventory")
+@login_required
+def inventory():
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """SELECT c.skin_name, c.weapon_type, c.category,
+                  ii.item_condition, ii.estimated_price, ii.status
+           FROM inventory_items ii
+           JOIN cs2_items c ON c.item_id = ii.item_id
+           WHERE ii.user_id = %s
+           ORDER BY ii.estimated_price DESC""",
+        (session["user_id"],),
+    )
+    items = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    total = sum(i["estimated_price"] for i in items)
+    return render_template("inventory.html", items=items, total=total)
 
 
 def now_utc():

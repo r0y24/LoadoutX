@@ -9,3 +9,25 @@ input { width: 100%; padding: 9px; margin-top: 4px; box-sizing: border-box; bord
 button { margin-top: 18px; width: 100%; padding: 10px; background: #ff9d2e; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
 .flash { background: #3a2a14; border-left: 4px solid #ff9d2e; padding: 10px; margin-bottom: 15px; }
 .balance { font-size: 28px; color: #ff9d2e; font-weight: bold; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #333; }
+.pick { display: block; padding: 4px 0; }
+.pick input { width: auto; margin-right: 8px; }
+.profile { position: relative; }
+.profile button { width: auto; margin: 0; padding: 6px 14px; background: transparent; color: #e8e8e8; border: 1px solid #333; font-weight: normal; }
+.profile button:hover { border-color: #ff9d2e; }
+.dropdown { display: none; position: absolute; right: 0; top: 115%; min-width: 150px; background: #1c1f28; border: 1px solid #333; border-radius: 6px; z-index: 10; }
+.dropdown.open { display: block; }
+.dropdown a { display: block; padding: 10px 14px; text-decoration: none; color: #e8e8e8; }
+.dropdown a:hover { background: #12141a; color: #ff9d2e; }
+.pick-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.pick-row .pick { flex: 1; padding: 0; }
+.pick-row select { width: auto; margin: 0; padding: 4px; background: #12141a; color: #fff; border: 1px solid #333; border-radius: 4px; }
+.pick-row .price { min-width: 120px; text-align: right; color: #ff9d2e; }
+.nav-right { display: flex; align-items: center; gap: 14px; }
+.nav-balance { color: #ff9d2e; font-weight: bold; }
+.nav-balance { font-weight: 400; color: #ff9d2e; font-size: 14px; }
+.profile button { display: flex; align-items: center; gap: 8px; }
+.uname { font-weight: 700; }
+.caret { font-size: 12px; opacity: 0.7; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: #ff9d2e; color: #12141a; font-weight: 700; display: flex; align-items: center; justify-content: center; }
