@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="hero">
+  <h1>LoadoutX</h1>
+  <p class="tagline">Your Skins, Your Deals, Your Market.</p>
+  <p>A simulated marketplace for CS2 skins. Build your inventory, trade with other players, and track your virtual credits. No real money involved.</p>
+  <div class="hero-buttons">
+    {% if session.get('username') %}
+      <a class="btn" href="{{ url_for('inventory') }}">My Inventory</a>
+      <a class="btn btn-alt" href="{{ url_for('dashboard') }}">Dashboard</a>
+    {% else %}
+      <a class="btn" href="{{ url_for('register') }}">Create account</a>
+      <a class="btn btn-alt" href="{{ url_for('login') }}">Log in</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Featured skins</h2>
+  <table>
+    <tr><th>Skin</th><th>Weapon</th><th>Base price</th></tr>
+    {% for s in featured %}
+    <tr>
+      <td>{{ s.skin_name }}</td>
+      <td>{{ s.weapon_type }}</td>
+      <td>{{ s.base_price }} credits</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="features">
+  <div class="feature"><h3>Inventory</h3><p>Pick your skins in any condition and see their value.</p></div>
+  <div class="feature"><h3>Marketplace <span class="soon">soon</span></h3><p>List skins for sale and buy with virtual credits.</p></div>
+  <div class="feature"><h3>Trading <span class="soon">soon</span></h3><p>Offer swaps and check that a trade is fair.</p></div>
+</div>
+{% endblock %}

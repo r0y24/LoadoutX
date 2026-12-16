@@ -35,6 +35,7 @@ def count_inventory(user_id):
     return n
 
 
+# Makes the logged-in user's balance available to every template (used in the navbar)
 @app.context_processor
 def inject_balance():
     if "user_id" not in session:
@@ -53,9 +54,19 @@ def inject_balance():
 
 @app.route("/")
 def home():
-    if "user_id" in session:
-        return redirect(url_for("dashboard"))
-    return redirect(url_for("login"))
+    # Public home page: anyone can see it, logged in or not
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """SELECT skin_name, weapon_type, base_price
+           FROM cs2_items
+           ORDER BY base_price DESC, weapon_type, skin_name
+           LIMIT 6"""
+    )
+    featured = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return render_template("home.html", featured=featured)
 
 
 @app.route("/register", methods=["GET", "POST"])
