@@ -5,15 +5,23 @@
 <div class="trade">
   <div class="trade-items">
     <div>
-      <span class="nocond">{{ o.sender }} offers</span><br>
-      <strong>{{ o.offered_name }}</strong> ({{ o.offered_weapon }}, {{ o.offered_condition }})<br>
-      {{ o.offered_value }} credits
+      <span class="nocond">{{ o.sender }} offers</span>
+      <ul class="item-list">
+        {% for i in o.offered %}
+          <li><strong>{{ i.skin_name }}</strong> ({{ i.weapon_type }}, {{ i.item_condition }}) &middot; {{ i.estimated_price }}</li>
+        {% endfor %}
+      </ul>
+      <strong>Total {{ o.offered_total }} credits</strong>
     </div>
     <div class="swap">&#8644;</div>
     <div>
-      <span class="nocond">for {{ o.receiver }}'s</span><br>
-      <strong>{{ o.requested_name }}</strong> ({{ o.requested_weapon }}, {{ o.requested_condition }})<br>
-      {{ o.requested_value }} credits
+      <span class="nocond">for {{ o.receiver }}'s</span>
+      <ul class="item-list">
+        {% for i in o.requested %}
+          <li><strong>{{ i.skin_name }}</strong> ({{ i.weapon_type }}, {{ i.item_condition }}) &middot; {{ i.estimated_price }}</li>
+        {% endfor %}
+      </ul>
+      <strong>Total {{ o.requested_total }} credits</strong>
     </div>
   </div>
   <div class="trade-foot">

@@ -92,3 +92,5 @@ button.btn-alt-small { background: transparent; color: #ff9d2e; border: 1px soli
 .stat { background: #12141a; padding: 10px 16px; border-radius: 6px; min-width: 110px; }
 .stat span { display: block; font-size: 12px; }
 .stat strong { font-size: 20px; color: #ff9d2e; }
+.trade-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.item-list { margin: 6px 0; padding-left: 18px; }

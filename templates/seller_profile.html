@@ -14,6 +14,10 @@
   </p>
 
   <p>{{ items|length }} items, total value <span class="balance">{{ total }} credits</span></p>
+  
+  {% if session.get('user_id') and session['user_id'] != seller.user_id %}
+    <p><a class="btn" href="{{ url_for('trade_new', receiver_id=seller.user_id) }}">Offer a trade</a></p>
+  {% endif %}
 
   {% if items %}
   <table>
@@ -38,7 +42,7 @@
             <a href="{{ url_for('login') }}">Log in to buy</a>
           {% endif %}
         {% elif i.status == 'available' and session.get('user_id') and session['user_id'] != seller.user_id %}
-          <a href="{{ url_for('trade_new', requested_item_id=i.inventory_item_id) }}">Offer trade</a>
+          <a href="{{ url_for('trade_new', receiver_id=seller.user_id, want=i.inventory_item_id) }}">Offer trade</a>
         {% elif i.status == 'in_trade' %}
           <span class="nocond">In a trade</span>
         {% else %}

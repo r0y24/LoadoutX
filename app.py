@@ -789,11 +789,11 @@ def item_page(item_id):
 
     
 # ---------------------------------------------------------------------------
-# Trade offers
+# Trade offers (several items on each side)
 # ---------------------------------------------------------------------------
 
 def trade_fairness(offered_value, requested_value):
-    """Compare the estimated values of the two items. Within 10% counts as fair."""
+    """Compare the total estimated values of both sides. Within 10% counts as fair."""
     if requested_value == 0:
         return {"label": "Fair", "css": "fair", "pct": 0}
     diff = (offered_value - requested_value) / requested_value
@@ -805,99 +805,113 @@ def trade_fairness(offered_value, requested_value):
     return {"label": "Overpriced offer", "css": "over", "pct": pct}
 
 
-def release_offered_item(cursor, offered_item_id, sender_id):
-    # The sender's item goes back to 'available' if it is still reserved for a trade
+def release_offered_items(cursor, offer_id, sender_id):
+    # The sender's items go back to 'available' if they are still reserved for a trade
     cursor.execute(
-        """UPDATE inventory_items SET status = 'available'
-           WHERE inventory_item_id = %s AND user_id = %s AND status = 'in_trade'""",
-        (offered_item_id, sender_id),
+        """UPDATE inventory_items ii
+           JOIN trade_offer_items toi ON toi.inventory_item_id = ii.inventory_item_id
+           SET ii.status = 'available'
+           WHERE toi.trade_offer_id = %s AND toi.side = 'offered'
+             AND ii.user_id = %s AND ii.status = 'in_trade'""",
+        (offer_id, sender_id),
     )
 
 
-@app.route("/trade/new/<int:requested_item_id>", methods=["GET", "POST"])
+def available_items(cursor, user_id):
+    cursor.execute(
+        """SELECT ii.inventory_item_id, ii.item_condition, ii.estimated_price,
+                  c.skin_name, c.weapon_type
+           FROM inventory_items ii
+           JOIN cs2_items c ON c.item_id = ii.item_id
+           WHERE ii.user_id = %s AND ii.status = 'available'
+           ORDER BY ii.estimated_price DESC""",
+        (user_id,),
+    )
+    return cursor.fetchall()
+
+
+@app.route("/trade/new/<int:receiver_id>", methods=["GET", "POST"])
 @login_required
-def trade_new(requested_item_id):
+def trade_new(receiver_id):
     me = session["user_id"]
+    want = request.args.get("want", type=int)  # an item to pre-select on their side
+
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
     try:
-        cursor.execute(
-            """SELECT ii.inventory_item_id, ii.user_id, ii.status, ii.item_condition,
-                      ii.estimated_price, c.skin_name, c.weapon_type, u.username AS owner
-               FROM inventory_items ii
-               JOIN cs2_items c ON c.item_id = ii.item_id
-               JOIN users u ON u.user_id = ii.user_id
-               WHERE ii.inventory_item_id = %s""",
-            (requested_item_id,),
-        )
-        requested = cursor.fetchone()
-        if (
-            not requested
-            or requested["user_id"] == me
-            or requested["owner"] == "LoadoutX Market"
-            or requested["status"] != "available"
-        ):
-            flash("That item is not available for trading.")
+        cursor.execute("SELECT user_id, username FROM users WHERE user_id = %s", (receiver_id,))
+        receiver = cursor.fetchone()
+        if not receiver or receiver_id == me or receiver["username"] == "LoadoutX Market":
+            flash("You cannot trade with this user.")
             return redirect(url_for("home"))
 
         if request.method == "POST":
             try:
-                offered_id = int(request.form.get("offered_item_id", ""))
+                offered_ids = {int(i) for i in request.form.getlist("offered_ids")}
+                requested_ids = {int(i) for i in request.form.getlist("requested_ids")}
             except ValueError:
-                flash("Choose one of your items to offer.")
-                return redirect(url_for("trade_new", requested_item_id=requested_item_id))
+                offered_ids, requested_ids = set(), set()
 
-            # Lock both items (lowest id first, to avoid deadlocks) and check them again
+            if not offered_ids or not requested_ids or (offered_ids & requested_ids):
+                flash("Choose at least one item from each side.")
+                return redirect(url_for("trade_new", receiver_id=receiver_id))
+
+            # Lock every item involved (lowest id first, to avoid deadlocks) and re-check
+            all_ids = sorted(offered_ids | requested_ids)
+            marks = ",".join(["%s"] * len(all_ids))
             cursor.execute(
-                """SELECT inventory_item_id, user_id, status FROM inventory_items
-                   WHERE inventory_item_id IN (%s, %s)
-                   ORDER BY inventory_item_id FOR UPDATE""",
-                (offered_id, requested_item_id),
+                f"""SELECT inventory_item_id, user_id, status FROM inventory_items
+                    WHERE inventory_item_id IN ({marks})
+                    ORDER BY inventory_item_id FOR UPDATE""",
+                tuple(all_ids),
             )
             locked = {r["inventory_item_id"]: r for r in cursor.fetchall()}
-            offered_row = locked.get(offered_id)
-            requested_row = locked.get(requested_item_id)
+            ok = (
+                len(locked) == len(all_ids)
+                and all(locked[i]["user_id"] == me and locked[i]["status"] == "available"
+                        for i in offered_ids)
+                and all(locked[i]["user_id"] == receiver_id and locked[i]["status"] == "available"
+                        for i in requested_ids)
+            )
+            if not ok:
+                conn.rollback()
+                flash("One or more items are no longer available for trading.")
+                return redirect(url_for("trade_new", receiver_id=receiver_id))
 
-            if offered_id == requested_item_id or not offered_row or not requested_row:
-                conn.rollback()
-                flash("Invalid trade.")
-            elif offered_row["user_id"] != me or offered_row["status"] != "available":
-                conn.rollback()
-                flash("Your item is not available for trading.")
-            elif requested_row["user_id"] != requested["user_id"] or requested_row["status"] != "available":
-                conn.rollback()
-                flash("That item is no longer available for trading.")
-            else:
+            cursor.execute(
+                "INSERT INTO trade_offers (sender_id, receiver_id) VALUES (%s, %s)",
+                (me, receiver_id),
+            )
+            offer_id = cursor.lastrowid
+            for item_id in sorted(offered_ids):
                 cursor.execute(
-                    """INSERT INTO trade_offers
-                       (sender_id, receiver_id, offered_item_id, requested_item_id)
-                       VALUES (%s, %s, %s, %s)""",
-                    (me, requested["user_id"], offered_id, requested_item_id),
+                    "INSERT INTO trade_offer_items (trade_offer_id, inventory_item_id, side) VALUES (%s, %s, 'offered')",
+                    (offer_id, item_id),
                 )
-                # Reserve the offered item so it cannot be listed or traded twice
+            for item_id in sorted(requested_ids):
                 cursor.execute(
-                    "UPDATE inventory_items SET status = 'in_trade' WHERE inventory_item_id = %s",
-                    (offered_id,),
+                    "INSERT INTO trade_offer_items (trade_offer_id, inventory_item_id, side) VALUES (%s, %s, 'requested')",
+                    (offer_id, item_id),
                 )
-                conn.commit()
-                flash("Trade offer sent!")
-                return redirect(url_for("trades"))
-            return redirect(url_for("trade_new", requested_item_id=requested_item_id))
+            # Reserve the offered items so they cannot be listed or traded twice
+            marks_o = ",".join(["%s"] * len(offered_ids))
+            cursor.execute(
+                f"UPDATE inventory_items SET status = 'in_trade' WHERE inventory_item_id IN ({marks_o})",
+                tuple(sorted(offered_ids)),
+            )
+            conn.commit()
+            flash("Trade offer sent!")
+            return redirect(url_for("trades"))
 
-        cursor.execute(
-            """SELECT ii.inventory_item_id, ii.item_condition, ii.estimated_price,
-                      c.skin_name, c.weapon_type
-               FROM inventory_items ii
-               JOIN cs2_items c ON c.item_id = ii.item_id
-               WHERE ii.user_id = %s AND ii.status = 'available'
-               ORDER BY ii.estimated_price DESC""",
-            (me,),
-        )
-        my_items = cursor.fetchall()
+        my_items = available_items(cursor, me)
+        their_items = available_items(cursor, receiver_id)
     finally:
         cursor.close()
         conn.close()
-    return render_template("trade_new.html", requested=requested, my_items=my_items)
+    return render_template(
+        "trade_new.html",
+        receiver=receiver, my_items=my_items, their_items=their_items, want=want,
+    )
 
 
 @app.route("/trades")
@@ -909,28 +923,42 @@ def trades():
     cursor.execute(
         """SELECT o.trade_offer_id, o.sender_id, o.receiver_id, o.status,
                   o.created_at, o.responded_at,
-                  su.username AS sender, ru.username AS receiver,
-                  oc.skin_name AS offered_name, oc.weapon_type AS offered_weapon,
-                  oi.item_condition AS offered_condition, oi.estimated_price AS offered_value,
-                  rc.skin_name AS requested_name, rc.weapon_type AS requested_weapon,
-                  ri.item_condition AS requested_condition, ri.estimated_price AS requested_value
+                  su.username AS sender, ru.username AS receiver
            FROM trade_offers o
            JOIN users su ON su.user_id = o.sender_id
            JOIN users ru ON ru.user_id = o.receiver_id
-           JOIN inventory_items oi ON oi.inventory_item_id = o.offered_item_id
-           JOIN cs2_items oc ON oc.item_id = oi.item_id
-           JOIN inventory_items ri ON ri.inventory_item_id = o.requested_item_id
-           JOIN cs2_items rc ON rc.item_id = ri.item_id
            WHERE o.sender_id = %s OR o.receiver_id = %s
            ORDER BY o.created_at DESC""",
         (me, me),
     )
     rows = cursor.fetchall()
+
+    # Items of every offer, split into the two sides
+    for r in rows:
+        r["offered"], r["requested"] = [], []
+    by_id = {r["trade_offer_id"]: r for r in rows}
+    if by_id:
+        marks = ",".join(["%s"] * len(by_id))
+        cursor.execute(
+            f"""SELECT toi.trade_offer_id, toi.side, c.skin_name, c.weapon_type,
+                       ii.item_condition, ii.estimated_price
+                FROM trade_offer_items toi
+                JOIN inventory_items ii ON ii.inventory_item_id = toi.inventory_item_id
+                JOIN cs2_items c ON c.item_id = ii.item_id
+                WHERE toi.trade_offer_id IN ({marks})
+                ORDER BY ii.estimated_price DESC""",
+            tuple(by_id.keys()),
+        )
+        for it in cursor.fetchall():
+            by_id[it["trade_offer_id"]][it["side"]].append(it)
     cursor.close()
     conn.close()
 
+    zero = Decimal("0")
     for r in rows:
-        r["fair"] = trade_fairness(r["offered_value"], r["requested_value"])
+        r["offered_total"] = sum((i["estimated_price"] for i in r["offered"]), zero)
+        r["requested_total"] = sum((i["estimated_price"] for i in r["requested"]), zero)
+        r["fair"] = trade_fairness(r["offered_total"], r["requested_total"])
 
     received = [r for r in rows if r["status"] == "pending" and r["receiver_id"] == me]
     sent = [r for r in rows if r["status"] == "pending" and r["sender_id"] == me]
@@ -947,8 +975,7 @@ def trade_accept(offer_id):
     try:
         # Only the receiver can accept, and only while the offer is still pending
         cursor.execute(
-            """SELECT trade_offer_id, sender_id, receiver_id, offered_item_id, requested_item_id
-               FROM trade_offers
+            """SELECT trade_offer_id, sender_id, receiver_id FROM trade_offers
                WHERE trade_offer_id = %s AND receiver_id = %s AND status = 'pending'
                FOR UPDATE""",
             (offer_id, me),
@@ -960,39 +987,51 @@ def trade_accept(offer_id):
             return redirect(url_for("trades"))
 
         cursor.execute(
-            """SELECT inventory_item_id, user_id, status FROM inventory_items
-               WHERE inventory_item_id IN (%s, %s)
-               ORDER BY inventory_item_id FOR UPDATE""",
-            (offer["offered_item_id"], offer["requested_item_id"]),
+            "SELECT inventory_item_id, side FROM trade_offer_items WHERE trade_offer_id = %s",
+            (offer_id,),
+        )
+        parts = cursor.fetchall()
+        offered_ids = [p["inventory_item_id"] for p in parts if p["side"] == "offered"]
+        requested_ids = [p["inventory_item_id"] for p in parts if p["side"] == "requested"]
+        all_ids = sorted(offered_ids + requested_ids)
+
+        marks = ",".join(["%s"] * len(all_ids))
+        cursor.execute(
+            f"""SELECT inventory_item_id, user_id, status FROM inventory_items
+                WHERE inventory_item_id IN ({marks})
+                ORDER BY inventory_item_id FOR UPDATE""",
+            tuple(all_ids),
         )
         items = {r["inventory_item_id"]: r for r in cursor.fetchall()}
-        offered = items.get(offer["offered_item_id"])
-        requested = items.get(offer["requested_item_id"])
 
-        # Both users must still own their item and both items must still be free to trade
-        valid = bool(
-            offered and requested
-            and offered["user_id"] == offer["sender_id"] and offered["status"] == "in_trade"
-            and requested["user_id"] == me and requested["status"] == "available"
+        # Every item must still belong to its owner and still be free to trade
+        valid = (
+            len(items) == len(all_ids) and len(all_ids) > 0
+            and all(items[i]["user_id"] == offer["sender_id"] and items[i]["status"] == "in_trade"
+                    for i in offered_ids)
+            and all(items[i]["user_id"] == me and items[i]["status"] == "available"
+                    for i in requested_ids)
         )
         if not valid:
             cursor.execute(
                 "UPDATE trade_offers SET status = 'cancelled', responded_at = NOW() WHERE trade_offer_id = %s",
                 (offer_id,),
             )
-            release_offered_item(cursor, offer["offered_item_id"], offer["sender_id"])
+            release_offered_items(cursor, offer_id, offer["sender_id"])
             conn.commit()
             flash("This trade is no longer valid, so it was cancelled.")
             return redirect(url_for("trades"))
 
-        # Swap the owners
+        # Swap the owners of all items
+        marks_o = ",".join(["%s"] * len(offered_ids))
+        marks_r = ",".join(["%s"] * len(requested_ids))
         cursor.execute(
-            "UPDATE inventory_items SET user_id = %s, status = 'available' WHERE inventory_item_id = %s",
-            (me, offer["offered_item_id"]),
+            f"UPDATE inventory_items SET user_id = %s, status = 'available' WHERE inventory_item_id IN ({marks_o})",
+            (me, *offered_ids),
         )
         cursor.execute(
-            "UPDATE inventory_items SET user_id = %s, status = 'available' WHERE inventory_item_id = %s",
-            (offer["sender_id"], offer["requested_item_id"]),
+            f"UPDATE inventory_items SET user_id = %s, status = 'available' WHERE inventory_item_id IN ({marks_r})",
+            (offer["sender_id"], *requested_ids),
         )
         cursor.execute(
             "UPDATE trade_offers SET status = 'accepted', responded_at = NOW() WHERE trade_offer_id = %s",
@@ -1001,7 +1040,7 @@ def trade_accept(offer_id):
         cursor.execute(
             "INSERT INTO completed_trades (trade_offer_id) VALUES (%s)", (offer_id,)
         )
-        conn.commit()  # both items change owner together, or nothing changes
+        conn.commit()  # all items change owner together, or nothing changes
         flash("Trade completed! The items have been swapped.")
     except Exception:
         conn.rollback()
@@ -1020,7 +1059,7 @@ def trade_reject(offer_id):
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute(
-            """SELECT sender_id, offered_item_id FROM trade_offers
+            """SELECT sender_id FROM trade_offers
                WHERE trade_offer_id = %s AND receiver_id = %s AND status = 'pending'
                FOR UPDATE""",
             (offer_id, me),
@@ -1034,7 +1073,7 @@ def trade_reject(offer_id):
                 "UPDATE trade_offers SET status = 'rejected', responded_at = NOW() WHERE trade_offer_id = %s",
                 (offer_id,),
             )
-            release_offered_item(cursor, offer["offered_item_id"], offer["sender_id"])
+            release_offered_items(cursor, offer_id, offer["sender_id"])
             conn.commit()
             flash("Trade offer rejected.")
     except Exception:
@@ -1054,7 +1093,7 @@ def trade_cancel(offer_id):
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute(
-            """SELECT sender_id, offered_item_id FROM trade_offers
+            """SELECT sender_id FROM trade_offers
                WHERE trade_offer_id = %s AND sender_id = %s AND status = 'pending'
                FOR UPDATE""",
             (offer_id, me),
@@ -1068,7 +1107,7 @@ def trade_cancel(offer_id):
                 "UPDATE trade_offers SET status = 'cancelled', responded_at = NOW() WHERE trade_offer_id = %s",
                 (offer_id,),
             )
-            release_offered_item(cursor, offer["offered_item_id"], offer["sender_id"])
+            release_offered_items(cursor, offer_id, offer["sender_id"])
             conn.commit()
             flash("Trade offer cancelled.")
     except Exception:
