@@ -3,17 +3,33 @@
 <div class="card">
   <h2>My Inventory</h2>
   <table>
-    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th></tr>
+    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th><th>Sell</th></tr>
     {% for i in items %}
     <tr>
-      <td>{{ i.skin_name }}</td>
+      <td><a href="{{ url_for('item_page', item_id=i.item_id) }}">{{ i.skin_name }}</a></td>
       <td>{{ i.weapon_type }}</td>
       <td>{{ i.item_condition }}</td>
       <td>{{ i.estimated_price }}</td>
       <td>{{ i.status }}</td>
+      <td>
+        {% if i.listing_id %}
+          <form method="POST" action="{{ url_for('cancel_listing', listing_id=i.listing_id) }}" class="inline">
+            <span>Listed for {{ i.listed_price }}</span>
+            <button type="submit" class="small">Cancel</button>
+          </form>
+        {% elif i.status == 'available' %}
+          <form method="POST" action="{{ url_for('sell', inventory_item_id=i.inventory_item_id) }}" class="inline">
+            <input type="number" name="price" step="0.01" min="0.01" value="{{ i.estimated_price }}" required>
+            <button type="submit" class="small">List</button>
+          </form>
+        {% else %}
+          <span class="nocond">-</span>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </table>
   <p>Total value: <span class="balance">{{ total }} credits</span></p>
+  <p><a class="btn" href="{{ url_for('select_items') }}">+ Add more items</a></p>
 </div>
 {% endblock %}

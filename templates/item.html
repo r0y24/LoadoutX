@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>{{ item.skin_name }} <span class="nocond">{{ item.weapon_type }}</span></h2>
+  <p><a href="{{ url_for('home') }}">&larr; Back to marketplace</a></p>
+
+  {% if condition_names|length > 1 %}
+  <form method="GET" class="filters">
+    <select name="condition" onchange="this.form.submit()">
+      <option value="">All conditions</option>
+      {% for c in condition_names %}
+        <option value="{{ c }}" {% if c == condition %}selected{% endif %}>{{ c }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  {% endif %}
+
+  {% if stats.sales %}
+    <div class="stat-row">
+      <div class="stat"><span class="nocond">Last sale</span><strong>{{ last.recorded_price }}</strong></div>
+      <div class="stat"><span class="nocond">Average</span><strong>{{ stats.avg_price }}</strong></div>
+      <div class="stat"><span class="nocond">Lowest</span><strong>{{ stats.low }}</strong></div>
+      <div class="stat"><span class="nocond">Highest</span><strong>{{ stats.high }}</strong></div>
+      <div class="stat"><span class="nocond">Sales</span><strong>{{ stats.sales }}</strong></div>
+    </div>
+    <canvas id="priceChart" height="110"></canvas>
+  {% else %}
+    <p class="nocond">No sales recorded yet{% if condition %} for {{ condition }}{% endif %}. The graph appears after the first purchase.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Price by condition</h2>
+  <table>
+    <tr><th>Condition</th><th>Reference price</th><th>Avg. sale price</th><th>Sales</th><th>Cheapest listing</th></tr>
+    {% for r in cond_rows %}
+    <tr>
+      <td>{{ r.condition }}</td>
+      <td>{{ r.reference }}</td>
+      <td>{% if r.avg_sale %}{{ r.avg_sale }}{% else %}-{% endif %}</td>
+      <td>{{ r.sales }}</td>
+      <td>{% if r.lowest %}{{ r.lowest }} ({{ r.listed }} listed){% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Other {{ item.weapon_type }} skins</h2>
+  <table>
+    <tr><th>Skin</th><th>Base price</th><th>Avg. sale price</th></tr>
+    {% for s in similar %}
+    <tr>
+      <td><a href="{{ url_for('item_page', item_id=s.item_id) }}">{{ s.skin_name }}</a></td>
+      <td>{{ s.base_price }}</td>
+      <td>{% if s.avg_sale %}{{ s.avg_sale }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+{% if stats.sales %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  const labels = {{ labels|tojson }};
+  const prices = {{ prices|tojson }};
+  const sales = {{ volumes|tojson }};
+  Chart.defaults.color = '#aaa';
+  new Chart(document.getElementById('priceChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Average sale price (credits)',
+        data: prices,
+        borderColor: '#ff9d2e',
+        backgroundColor: 'rgba(255, 157, 46, 0.15)',
+        fill: true,
+        tension: 0.25,
+        pointRadius: 4,
+        pointHoverRadius: 6
+      }]
+    },
+    options: {
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { afterLabel: (ctx) => sales[ctx.dataIndex] + ' sale(s)' } }
+      },
+      scales: {
+        x: { grid: { color: '#2a2d38' } },
+        y: { grid: { color: '#2a2d38' }, title: { display: true, text: 'Credits' } }
+      }
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-  <h2>Choose your items</h2>
-  <p>Tick the skins you own and pick each one's condition. Selected: <span id="count">0</span></p>
+  <h2>{% if first_time %}Choose your items{% else %}Add more items{% endif %}</h2>
+  {% if not first_time %}
+    <p><a href="{{ url_for('inventory') }}">&larr; Back to inventory</a></p>
+  {% endif %}
+  <p>Tick the items you own and pick each skin's condition. Selected: <span id="count">0</span></p>
   <form method="POST">
     {% for weapon, skins in catalog|groupby('weapon_type') %}
       <h3>{{ weapon }}</h3>
@@ -12,12 +15,19 @@
             <input type="checkbox" name="item_ids" value="{{ s.item_id }}">
             {{ s.skin_name }}
           </label>
-          <select name="condition_{{ s.item_id }}" data-base="{{ s.base_price }}">
-            {% for c in conditions %}
-              <option value="{{ c.condition_name }}" {% if c.condition_name == 'Field-Tested' %}selected{% endif %}>{{ c.condition_name }}</option>
-            {% endfor %}
-          </select>
-          <span class="price"></span>
+          {% if s.has_condition %}
+            <select name="condition_{{ s.item_id }}" data-base="{{ s.base_price }}">
+              {% for c in conditions %}
+                {% if c.condition_name != 'Default' %}
+                  <option value="{{ c.condition_name }}" {% if c.condition_name == 'Field-Tested' %}selected{% endif %}>{{ c.condition_name }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+            <span class="price"></span>
+          {% else %}
+            <span class="nocond">No condition</span>
+            <span class="price">{{ s.base_price }} credits</span>
+          {% endif %}
         </div>
       {% endfor %}
     {% endfor %}
@@ -35,6 +45,7 @@
   function updatePrices() {
     document.querySelectorAll('.pick-row').forEach(row => {
       const sel = row.querySelector('select');
+      if (!sel) return;  // knives have no dropdown and a fixed price
       const price = parseFloat(sel.dataset.base) * mult[sel.value];
       row.querySelector('.price').textContent = price.toFixed(2) + ' credits';
     });

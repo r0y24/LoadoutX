@@ -1,37 +1,59 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="hero">
-  <h1>LoadoutX</h1>
-  <p class="tagline">Your Skins, Your Deals, Your Market.</p>
-  <p>A simulated marketplace for CS2 skins. Build your inventory, trade with other players, and track your virtual credits. No real money involved.</p>
-  <div class="hero-buttons">
-    {% if session.get('username') %}
-      <a class="btn" href="{{ url_for('inventory') }}">My Inventory</a>
-      <a class="btn btn-alt" href="{{ url_for('dashboard') }}">Dashboard</a>
-    {% else %}
-      <a class="btn" href="{{ url_for('register') }}">Create account</a>
-      <a class="btn btn-alt" href="{{ url_for('login') }}">Log in</a>
-    {% endif %}
-  </div>
-</div>
+<h2>Marketplace</h2>
+
+<form method="GET" class="filters">
+  <input type="text" name="q" placeholder="Search skin name" value="{{ q }}">
+  <select name="weapon">
+    <option value="">All weapons</option>
+    {% for w in weapons %}
+      <option value="{{ w.weapon_type }}" {% if w.weapon_type == weapon %}selected{% endif %}>{{ w.weapon_type }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+</form>
 
 <div class="card">
-  <h2>Featured skins</h2>
+  {% if listings %}
   <table>
-    <tr><th>Skin</th><th>Weapon</th><th>Base price</th></tr>
-    {% for s in featured %}
+    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Seller</th><th>Price</th><th></th></tr>
+    {% for l in listings %}
     <tr>
-      <td>{{ s.skin_name }}</td>
-      <td>{{ s.weapon_type }}</td>
-      <td>{{ s.base_price }} credits</td>
+      <td><a href="{{ url_for('item_page', item_id=l.item_id) }}">{{ l.skin_name }}</a></td>
+      <td>{{ l.weapon_type }}</td>
+      <td>{{ l.item_condition }}</td>
+      <td>
+        {% if l.seller == 'LoadoutX Market' %}
+          {{ l.seller }}
+        {% else %}
+          <a href="{{ url_for('seller_profile', user_id=l.seller_id) }}">{{ l.seller }}</a>
+          {% if l.rating_count %}
+            <span class="rating">&#9733; {{ l.avg_rating }} ({{ l.rating_count }})</span>
+          {% else %}
+            <span class="nocond">No ratings</span>
+          {% endif %}
+        {% endif %}
+      </td>
+      <td>{{ l.price }} credits</td>
+      <td>
+        {% if session.get('user_id') %}
+          {% if l.seller_id == session['user_id'] %}
+            <span class="nocond">Your listing</span>
+          {% else %}
+            <form method="POST" action="{{ url_for('buy', listing_id=l.listing_id) }}" class="inline"
+                  onsubmit="return confirm('Buy {{ l.skin_name }} for {{ l.price }} credits?');">
+              <button type="submit" class="small">Buy</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <a href="{{ url_for('login') }}">Log in to buy</a>
+        {% endif %}
+      </td>
     </tr>
     {% endfor %}
   </table>
-</div>
-
-<div class="features">
-  <div class="feature"><h3>Inventory</h3><p>Pick your skins in any condition and see their value.</p></div>
-  <div class="feature"><h3>Marketplace <span class="soon">soon</span></h3><p>List skins for sale and buy with virtual credits.</p></div>
-  <div class="feature"><h3>Trading <span class="soon">soon</span></h3><p>Offer swaps and check that a trade is fair.</p></div>
+  {% else %}
+    <p>No listings found.</p>
+  {% endif %}
 </div>
 {% endblock %}

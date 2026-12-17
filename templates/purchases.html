@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>My Purchases</h2>
+  {% if purchases %}
+    {% for p in purchases %}
+    <div class="purchase">
+      <div>
+        <strong>{{ p.skin_name }}</strong> ({{ p.weapon_type }}, {{ p.item_condition }})
+        <span class="nocond">for {{ p.price }} credits from {{ p.seller }} on {{ p.transaction_date.strftime('%Y-%m-%d') }}</span>
+      </div>
+
+      {% if p.review_id %}
+        <div class="your-review">
+          Your review:
+          {% if p.rating %}<span class="rating">{{ '★' * p.rating }}{{ '☆' * (5 - p.rating) }}</span>{% endif %}
+          {% if p.comment %}<p>"{{ p.comment }}"</p>{% endif %}
+        </div>
+      {% elif p.seller == 'LoadoutX Market' %}
+        <span class="nocond">Default market items cannot be rated.</span>
+      {% else %}
+        <form method="POST" action="{{ url_for('review', transaction_id=p.transaction_id) }}" class="review-form">
+          <p class="nocond">Rate {{ p.seller }} (optional)</p>
+          <div class="stars">
+            {% for n in [5, 4, 3, 2, 1] %}
+              <input type="radio" id="star{{ n }}-{{ p.transaction_id }}" name="rating" value="{{ n }}">
+              <label for="star{{ n }}-{{ p.transaction_id }}" title="{{ n }} star{{ 's' if n > 1 else '' }}">&#9733;</label>
+            {% endfor %}
+          </div>
+          <textarea name="comment" maxlength="500" placeholder="Write a review (optional)"></textarea>
+          <button type="submit" class="small">Submit</button>
+        </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p>No purchases yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

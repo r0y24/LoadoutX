@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% macro offer_card(o, mode) %}
+<div class="trade">
+  <div class="trade-items">
+    <div>
+      <span class="nocond">{{ o.sender }} offers</span><br>
+      <strong>{{ o.offered_name }}</strong> ({{ o.offered_weapon }}, {{ o.offered_condition }})<br>
+      {{ o.offered_value }} credits
+    </div>
+    <div class="swap">&#8644;</div>
+    <div>
+      <span class="nocond">for {{ o.receiver }}'s</span><br>
+      <strong>{{ o.requested_name }}</strong> ({{ o.requested_weapon }}, {{ o.requested_condition }})<br>
+      {{ o.requested_value }} credits
+    </div>
+  </div>
+  <div class="trade-foot">
+    <span class="badge {{ o.fair.css }}">{{ o.fair.label }}</span>
+    <span class="nocond">{{ '%+d' % o.fair.pct }}% vs. requested value</span>
+    {% if mode == 'received' %}
+      <form method="POST" action="{{ url_for('trade_accept', offer_id=o.trade_offer_id) }}" class="inline"
+            onsubmit="return confirm('Accept this trade?');">
+        <button type="submit" class="small">Accept</button>
+      </form>
+      <form method="POST" action="{{ url_for('trade_reject', offer_id=o.trade_offer_id) }}" class="inline">
+        <button type="submit" class="small btn-alt-small">Reject</button>
+      </form>
+    {% elif mode == 'sent' %}
+      <form method="POST" action="{{ url_for('trade_cancel', offer_id=o.trade_offer_id) }}" class="inline">
+        <button type="submit" class="small btn-alt-small">Cancel offer</button>
+      </form>
+    {% else %}
+      <strong>{{ o.status|capitalize }}</strong>
+      {% if o.responded_at %}<span class="nocond">{{ o.responded_at.strftime('%Y-%m-%d') }}</span>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+<div class="card">
+  <h2>Offers you received</h2>
+  {% for o in received %}
+    {{ offer_card(o, 'received') }}
+  {% else %}
+    <p class="nocond">No pending offers.</p>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>Offers you sent</h2>
+  {% for o in sent %}
+    {{ offer_card(o, 'sent') }}
+  {% else %}
+    <p class="nocond">No pending offers.</p>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  {% for o in history %}
+    {{ offer_card(o, 'history') }}
+  {% else %}
+    <p class="nocond">No completed or closed trades yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

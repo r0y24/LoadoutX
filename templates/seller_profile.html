@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h2>{{ seller.username }}'s inventory</h2>
+  <p><a href="{{ url_for('home') }}">&larr; Back to marketplace</a></p>
+
+  <p>
+    {% if stats.rating_count %}
+      <span class="rating">{{ '★' * (stats.avg_whole|int) }}{{ '☆' * (5 - (stats.avg_whole|int)) }}</span>
+      {{ stats.avg_rating }} / 5 ({{ stats.rating_count }} rating{{ 's' if stats.rating_count != 1 else '' }})
+    {% else %}
+      <span class="nocond">No ratings yet</span>
+    {% endif %}
+  </p>
+
+  <p>{{ items|length }} items, total value <span class="balance">{{ total }} credits</span></p>
+
+  {% if items %}
+  <table>
+    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th></tr>
+    {% for i in items %}
+    <tr>
+      <td>{{ i.skin_name }}</td>
+      <td>{{ i.weapon_type }}</td>
+      <td>{{ i.item_condition }}</td>
+      <td>{{ i.estimated_price }}</td>
+      <td>
+        {% if i.listing_id %}
+          Listed for {{ i.listed_price }}
+          {% if session.get('user_id') %}
+            {% if session['user_id'] != seller.user_id %}
+              <form method="POST" action="{{ url_for('buy', listing_id=i.listing_id) }}" class="inline"
+                    onsubmit="return confirm('Buy {{ i.skin_name }} for {{ i.listed_price }} credits?');">
+                <button type="submit" class="small">Buy</button>
+              </form>
+            {% endif %}
+          {% else %}
+            <a href="{{ url_for('login') }}">Log in to buy</a>
+          {% endif %}
+        {% elif i.status == 'available' and session.get('user_id') and session['user_id'] != seller.user_id %}
+          <a href="{{ url_for('trade_new', requested_item_id=i.inventory_item_id) }}">Offer trade</a>
+        {% elif i.status == 'in_trade' %}
+          <span class="nocond">In a trade</span>
+        {% else %}
+          <span class="nocond">Not for sale</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+    <p>This user has no items.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Reviews</h2>
+  {% if reviews %}
+    {% for r in reviews %}
+      <div class="review">
+        <strong>{{ r.reviewer }}</strong>
+        {% if r.rating %}<span class="rating">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span>{% endif %}
+        {% if r.comment %}<p>{{ r.comment }}</p>{% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="nocond">No reviews yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
