@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="{{ url_for('home') }}">&larr; Back to marketplace</a></p>
+
+<div class="detail-grid">
+  {% set pic = skin_image(listing.weapon_type, listing.skin_name) %}
+  <div class="detail-img">
+    {% if pic %}<img src="{{ pic }}" alt="{{ listing.skin_name }}">{% else %}<span>{{ listing.weapon_type }}</span>{% endif %}
+  </div>
+
+  <div class="card detail-info">
+    <h2>{{ listing.skin_name }}</h2>
+    <p class="nocond">{{ listing.weapon_type }} &middot; {{ listing.category }}</p>
+    <p><span class="cond cond-{{ cond_class }}">{{ listing.item_condition }}</span></p>
+    <p class="big-price">{{ listing.price }} credits</p>
+    <p class="nocond">
+      Reference price {{ reference }}
+      {% if diff_pct < 0 %}<span class="below">({{ -diff_pct }}% below)</span>
+      {% elif diff_pct > 0 %}<span class="above">({{ diff_pct }}% above)</span>
+      {% else %}(at reference){% endif %}
+    </p>
+
+    {% if listing.listing_status == 'active' %}
+      {% if session.get('user_id') %}
+        {% if session['user_id'] == listing.seller_id %}
+          <p class="nocond">This is your listing. You can cancel it from your inventory.</p>
+        {% else %}
+          <form method="POST" action="{{ url_for('buy', listing_id=listing.listing_id) }}"
+                onsubmit="return confirm('Buy {{ listing.skin_name }} for {{ listing.price }} credits?');">
+            <button type="submit">Buy for {{ listing.price }} credits</button>
+          </form>
+        {% endif %}
+      {% else %}
+        <p><a class="btn" href="{{ url_for('login') }}">Log in to buy</a></p>
+      {% endif %}
+    {% else %}
+      <p><strong>This listing is {{ listing.listing_status }}.</strong></p>
+    {% endif %}
+
+    <h3>Seller</h3>
+    <p>
+      {% if listing.seller == 'LoadoutX Market' %}
+        LoadoutX Market <span class="nocond">(default listings)</span>
+      {% else %}
+        <a href="{{ url_for('seller_profile', user_id=listing.seller_id) }}">{{ listing.seller }}</a>
+        {% if listing.rating_count %}
+          <span class="rating">&#9733; {{ listing.avg_rating }} ({{ listing.rating_count }})</span>
+        {% else %}
+          <span class="nocond">No ratings yet</span>
+        {% endif %}
+      {% endif %}
+    </p>
+    <p class="nocond">Listed on {{ listing.created_at.strftime('%Y-%m-%d') }}</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Price history ({{ listing.item_condition }})</h2>
+  {% if stats.sales %}
+    <div class="stat-row">
+      <div class="stat"><span class="nocond">Last sale</span><strong>{{ last.recorded_price }}</strong></div>
+      <div class="stat"><span class="nocond">Average</span><strong>{{ stats.avg_price }}</strong></div>
+      <div class="stat"><span class="nocond">Lowest</span><strong>{{ stats.low }}</strong></div>
+      <div class="stat"><span class="nocond">Highest</span><strong>{{ stats.high }}</strong></div>
+      <div class="stat"><span class="nocond">Sales</span><strong>{{ stats.sales }}</strong></div>
+    </div>
+    <canvas id="priceChart" height="110"></canvas>
+  {% else %}
+    <p class="nocond">No sales recorded yet for this skin in this condition.</p>
+  {% endif %}
+  <p><a href="{{ url_for('item_page', item_id=listing.item_id) }}">See all conditions for this skin &rarr;</a></p>
+</div>
+
+<div class="card">
+  <h2>Other listings of this skin</h2>
+  {% if others %}
+  <table>
+    <tr><th>Condition</th><th>Seller</th><th>Price</th><th></th></tr>
+    {% for o in others %}
+    <tr>
+      <td>{{ o.item_condition }}</td>
+      <td>{{ o.seller }}</td>
+      <td>{{ o.price }} credits</td>
+      <td><a href="{{ url_for('listing_detail', listing_id=o.listing_id) }}">View</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+    <p class="nocond">No other listings of this skin right now.</p>
+  {% endif %}
+</div>
+
+{% if stats.sales %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+  const labels = {{ labels|tojson }};
+  const prices = {{ prices|tojson }};
+  Chart.defaults.color = '#aaa';
+  new Chart(document.getElementById('priceChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        label: 'Sold price (credits)',
+        data: prices,
+        borderColor: '#ff9d2e',
+        backgroundColor: '#ff9d2e',
+        fill: false,
+        tension: 0,
+        pointRadius: 5,
+        pointHoverRadius: 7
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { maxRotation: 45 }, grid: { color: '#2a2d38' } },
+        y: { grid: { color: '#2a2d38' }, title: { display: true, text: 'Credits' } }
+      }
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

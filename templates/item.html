@@ -2,6 +2,8 @@
 {% block content %}
 <div class="card">
   <h2>{{ item.skin_name }} <span class="nocond">{{ item.weapon_type }}</span></h2>
+  {% set pic = skin_image(item.weapon_type, item.skin_name) %}
+  {% if pic %}<div class="item-hero"><img src="{{ pic }}" alt="{{ item.skin_name }}"></div>{% endif %}
   <p><a href="{{ url_for('home') }}">&larr; Back to marketplace</a></p>
 
   {% if condition_names|length > 1 %}
@@ -64,30 +66,26 @@
 <script>
   const labels = {{ labels|tojson }};
   const prices = {{ prices|tojson }};
-  const sales = {{ volumes|tojson }};
   Chart.defaults.color = '#aaa';
   new Chart(document.getElementById('priceChart'), {
     type: 'line',
     data: {
       labels: labels,
       datasets: [{
-        label: 'Average sale price (credits)',
+        label: 'Sold price (credits)',
         data: prices,
         borderColor: '#ff9d2e',
-        backgroundColor: 'rgba(255, 157, 46, 0.15)',
-        fill: true,
-        tension: 0.25,
-        pointRadius: 4,
-        pointHoverRadius: 6
+        backgroundColor: '#ff9d2e',
+        fill: false,
+        tension: 0,
+        pointRadius: 5,
+        pointHoverRadius: 7
       }]
     },
     options: {
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { afterLabel: (ctx) => sales[ctx.dataIndex] + ' sale(s)' } }
-      },
+      plugins: { legend: { display: false } },
       scales: {
-        x: { grid: { color: '#2a2d38' } },
+        x: { ticks: { maxRotation: 45 }, grid: { color: '#2a2d38' } },
         y: { grid: { color: '#2a2d38' }, title: { display: true, text: 'Credits' } }
       }
     }

@@ -13,47 +13,26 @@
   <button type="submit">Filter</button>
 </form>
 
-<div class="card">
-  {% if listings %}
-  <table>
-    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Seller</th><th>Price</th><th></th></tr>
-    {% for l in listings %}
-    <tr>
-      <td><a href="{{ url_for('item_page', item_id=l.item_id) }}">{{ l.skin_name }}</a></td>
-      <td>{{ l.weapon_type }}</td>
-      <td>{{ l.item_condition }}</td>
-      <td>
-        {% if l.seller == 'LoadoutX Market' %}
-          {{ l.seller }}
-        {% else %}
-          <a href="{{ url_for('seller_profile', user_id=l.seller_id) }}">{{ l.seller }}</a>
-          {% if l.rating_count %}
-            <span class="rating">&#9733; {{ l.avg_rating }} ({{ l.rating_count }})</span>
-          {% else %}
-            <span class="nocond">No ratings</span>
-          {% endif %}
-        {% endif %}
-      </td>
-      <td>{{ l.price }} credits</td>
-      <td>
-        {% if session.get('user_id') %}
-          {% if l.seller_id == session['user_id'] %}
-            <span class="nocond">Your listing</span>
-          {% else %}
-            <form method="POST" action="{{ url_for('buy', listing_id=l.listing_id) }}" class="inline"
-                  onsubmit="return confirm('Buy {{ l.skin_name }} for {{ l.price }} credits?');">
-              <button type="submit" class="small">Buy</button>
-            </form>
-          {% endif %}
-        {% else %}
-          <a href="{{ url_for('login') }}">Log in to buy</a>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-    <p>No listings found.</p>
-  {% endif %}
+{% if listings %}
+<div class="market-grid">
+  {% for l in listings %}
+  <a class="item-card" href="{{ url_for('listing_detail', listing_id=l.listing_id) }}">
+    {% set pic = skin_image(l.weapon_type, l.skin_name) %}
+    <div class="img">
+      {% if pic %}<img src="{{ pic }}" alt="{{ l.skin_name }}" loading="lazy">{% else %}<span>{{ l.weapon_type }}</span>{% endif %}
+    </div>
+    <div class="body">
+      <p class="name">{{ l.skin_name }}</p>
+      <p class="meta">
+        {{ l.weapon_type }} &middot;
+        <span class="cond cond-{{ l.item_condition|lower|replace(' ', '-') }}">{{ l.item_condition }}</span>
+      </p>
+      <p class="price">{{ l.price }} credits</p>
+    </div>
+  </a>
+  {% endfor %}
 </div>
+{% else %}
+<div class="card"><p>No listings found.</p></div>
+{% endif %}
 {% endblock %}

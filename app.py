@@ -1,4 +1,5 @@
 import os
+import re
 import secrets
 import hashlib
 from datetime import datetime, timedelta, timezone
@@ -11,6 +12,30 @@ from db import get_connection
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-secret-key")
+
+# How many of the most recent sales the price graphs show
+GRAPH_POINTS = 20
+
+# Skin pictures: static/img/skins/<weapon>-<skin>.png (knives: <skin>.png)
+SKIN_IMG_DIR = os.path.join(app.root_path, "static", "img", "skins")
+
+
+def skin_slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+@app.template_global()
+def skin_image(weapon_type, skin_name):
+    """URL of the skin's picture, or None if there is no file for it yet."""
+    if weapon_type == "Knife":
+        base = skin_slug(skin_name)
+    else:
+        base = skin_slug(weapon_type) + "-" + skin_slug(skin_name)
+    for ext in ("png", "jpg", "jpeg", "webp"):
+        name = base + "." + ext
+        if os.path.exists(os.path.join(SKIN_IMG_DIR, name)):
+            return url_for("static", filename="img/skins/" + name)
+    return None
 
 
 # Protects pages that need a logged-in user
@@ -88,6 +113,86 @@ def home():
     conn.close()
     return render_template("home.html", listings=listings, weapons=weapons, weapon=weapon, q=q)
 
+@app.route("/listing/<int:listing_id>")
+def listing_detail(listing_id):
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute(
+        """SELECT l.listing_id, l.price, l.listing_status, l.created_at, l.seller_id,
+                  u.username AS seller,
+                  c.item_id, c.skin_name, c.weapon_type, c.category, c.base_price,
+                  ii.item_condition, ic.price_multiplier,
+                  (SELECT ROUND(AVG(r.rating), 1) FROM seller_reviews r
+                    WHERE r.seller_id = l.seller_id) AS avg_rating,
+                  (SELECT COUNT(r.rating) FROM seller_reviews r
+                    WHERE r.seller_id = l.seller_id) AS rating_count
+           FROM item_listings l
+           JOIN inventory_items ii ON ii.inventory_item_id = l.inventory_item_id
+           JOIN cs2_items c ON c.item_id = ii.item_id
+           JOIN item_conditions ic ON ic.condition_name = ii.item_condition
+           JOIN users u ON u.user_id = l.seller_id
+           WHERE l.listing_id = %s""",
+        (listing_id,),
+    )
+    listing = cursor.fetchone()
+    if not listing:
+        cursor.close()
+        conn.close()
+        abort(404)
+
+    # How the asking price compares with the reference price (base price x condition)
+    reference = (listing["base_price"] * listing["price_multiplier"]).quantize(Decimal("0.01"))
+    diff_pct = 0
+    if reference:
+        diff_pct = int(((listing["price"] - reference) / reference * 100).quantize(Decimal("1")))
+
+    # Sale history of this skin in this condition (for the graph)
+    base = """FROM price_history ph
+              JOIN purchase_transactions t ON t.transaction_id = ph.transaction_id
+              JOIN inventory_items ii ON ii.inventory_item_id = t.inventory_item_id
+              WHERE ph.item_id = %s AND ii.item_condition = %s"""
+    params = (listing["item_id"], listing["item_condition"])
+    cursor.execute(
+        "SELECT ph.recorded_price, ph.recorded_date " + base +
+        " ORDER BY ph.recorded_date DESC, ph.price_record_id DESC LIMIT %s",
+        params + (GRAPH_POINTS,),
+    )
+    recent = list(reversed(cursor.fetchall()))
+    cursor.execute(
+        "SELECT COUNT(*) AS sales, ROUND(AVG(ph.recorded_price), 2) AS avg_price, "
+        "MIN(ph.recorded_price) AS low, MAX(ph.recorded_price) AS high " + base,
+        params,
+    )
+    stats = cursor.fetchone()
+    cursor.execute(
+        "SELECT ph.recorded_price " + base +
+        " ORDER BY ph.recorded_date DESC, ph.price_record_id DESC LIMIT 1",
+        params,
+    )
+    last = cursor.fetchone()
+
+    # Other active listings of the same skin, cheapest first
+    cursor.execute(
+        """SELECT l.listing_id, l.price, ii.item_condition, u.username AS seller
+           FROM item_listings l
+           JOIN inventory_items ii ON ii.inventory_item_id = l.inventory_item_id
+           JOIN users u ON u.user_id = l.seller_id
+           WHERE ii.item_id = %s AND l.listing_status = 'active' AND l.listing_id <> %s
+           ORDER BY l.price""",
+        (listing["item_id"], listing_id),
+    )
+    others = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    return render_template(
+        "listing.html",
+        listing=listing, reference=reference, diff_pct=diff_pct,
+        cond_class=listing["item_condition"].lower().replace(" ", "-"),
+        stats=stats, last=last, others=others,
+        labels=[r["recorded_date"].strftime("%Y-%m-%d %H:%M") for r in recent],
+        prices=[float(r["recorded_price"]) for r in recent],
+    )
 
 @app.route("/user/<int:user_id>")
 def seller_profile(user_id):
@@ -709,13 +814,13 @@ def item_page(item_id):
         base += " AND ii.item_condition = %s"
         params.append(condition)
 
-    # One point per day for the graph (average sale price and number of sales)
+    # The most recent sales, one point per sale (oldest first for the graph)
     cursor.execute(
-        "SELECT DATE(ph.recorded_date) AS day, ROUND(AVG(ph.recorded_price), 2) AS avg_price, "
-        "COUNT(*) AS sales " + base + " GROUP BY DATE(ph.recorded_date) ORDER BY day",
-        tuple(params),
+        "SELECT ph.recorded_price, ph.recorded_date " + base +
+        " ORDER BY ph.recorded_date DESC, ph.price_record_id DESC LIMIT %s",
+        tuple(params) + (GRAPH_POINTS,),
     )
-    daily = cursor.fetchall()
+    recent = list(reversed(cursor.fetchall()))
 
     cursor.execute(
         "SELECT COUNT(*) AS sales, ROUND(AVG(ph.recorded_price), 2) AS avg_price, "
@@ -782,9 +887,8 @@ def item_page(item_id):
         "item.html",
         item=item, condition=condition, condition_names=condition_names,
         stats=stats, last=last, cond_rows=cond_rows, similar=similar,
-        labels=[str(d["day"]) for d in daily],
-        prices=[float(d["avg_price"]) for d in daily],
-        volumes=[d["sales"] for d in daily],
+        labels=[r["recorded_date"].strftime("%Y-%m-%d %H:%M") for r in recent],
+        prices=[float(r["recorded_price"]) for r in recent],
     )
 
     

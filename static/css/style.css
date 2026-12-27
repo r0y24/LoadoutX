@@ -94,3 +94,55 @@ button.btn-alt-small { background: transparent; color: #ff9d2e; border: 1px soli
 .stat strong { font-size: 20px; color: #ff9d2e; }
 .trade-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .item-list { margin: 6px 0; padding-left: 18px; }
+
+/* Marketplace cards */
+.market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.item-card { display: block; background: #1c1f28; border: 1px solid #2a2d38; border-radius: 10px; overflow: hidden; text-decoration: none; color: #e8e8e8; transition: transform 0.15s, border-color 0.15s; }
+.item-card:hover { transform: translateY(-3px); border-color: #ff9d2e; }
+.item-card .img { height: 130px; background: linear-gradient(135deg, #232734, #12141a); display: flex; align-items: center; justify-content: center; color: #4a4f60; font-weight: bold; font-size: 22px; letter-spacing: 1px; }
+.item-card .img img { max-width: 100%; max-height: 100%; }
+.item-card .body { padding: 12px; }
+.item-card .name { font-weight: bold; margin: 0 0 2px; }
+.item-card .meta { font-size: 13px; color: #999; margin: 0 0 8px; }
+.item-card .price { color: #ff9d2e; font-weight: bold; font-size: 18px; margin: 0; }
+
+/* Condition badges */
+.cond { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; background: #2a2d38; color: #ccc; }
+.cond-factory-new { background: #1f3a26; color: #5fd47a; }
+.cond-minimal-wear { background: #2c3a1f; color: #a6d45f; }
+.cond-field-tested { background: #3a351f; color: #e0c84f; }
+.cond-well-worn { background: #3d2a14; color: #ff9d2e; }
+.cond-battle-scarred { background: #3d1f1f; color: #ff6b6b; }
+.cond-default { background: #262a36; color: #aab; }
+
+/* Listing page */
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.detail-img { min-height: 260px; border-radius: 10px; background: linear-gradient(135deg, #232734, #12141a); border: 1px solid #2a2d38; display: flex; align-items: center; justify-content: center; color: #4a4f60; font-weight: bold; font-size: 32px; letter-spacing: 1px; }
+.detail-img img { max-width: 100%; max-height: 100%; }
+.big-price { font-size: 30px; color: #ff9d2e; font-weight: bold; margin: 6px 0; }
+.below { color: #5fd47a; }
+.above { color: #ff6b6b; }
+@media (max-width: 700px) { .detail-grid { grid-template-columns: 1fr; } }
+
+/* Inventory blocks */
+.inv-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.inv-head h2 { margin: 0; }
+.inv-head p { margin: 0; }
+.inv-head .btn { margin-left: 12px; }
+.inv-total { color: #ff9d2e; font-weight: bold; }
+.img-link { display: block; text-decoration: none; }
+.item-card .name a { color: #e8e8e8; text-decoration: none; }
+.item-card .name a:hover { color: #ff9d2e; }
+.inv-card:hover { transform: none; }
+.status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; margin: 0 0 8px; }
+.status-available { background: #1f3a26; color: #5fd47a; }
+.status-listed { background: #3d2a14; color: #ff9d2e; }
+.status-in_trade { background: #14293d; color: #5aa9ff; }
+.card-actions { display: flex; align-items: center; gap: 8px; }
+.card-actions a { font-size: 13px; }
+.card-actions form { margin: 0; }
+.sell-form { margin-top: 8px; }
+.item-card .img img { width: 100%; height: 100%; object-fit: contain; padding: 8px; box-sizing: border-box; }
+.detail-img img { width: 100%; height: 100%; object-fit: contain; padding: 16px; box-sizing: border-box; }
+.item-hero { text-align: center; margin: 10px 0; }
+.item-hero img { max-height: 180px; max-width: 100%; }

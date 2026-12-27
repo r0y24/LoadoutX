@@ -1,35 +1,54 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="card">
+<div class="inv-head">
   <h2>My Inventory</h2>
-  <table>
-    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th><th>Sell</th></tr>
-    {% for i in items %}
-    <tr>
-      <td><a href="{{ url_for('item_page', item_id=i.item_id) }}">{{ i.skin_name }}</a></td>
-      <td>{{ i.weapon_type }}</td>
-      <td>{{ i.item_condition }}</td>
-      <td>{{ i.estimated_price }}</td>
-      <td>{{ i.status }}</td>
-      <td>
-        {% if i.listing_id %}
-          <form method="POST" action="{{ url_for('cancel_listing', listing_id=i.listing_id) }}" class="inline">
-            <span>Listed for {{ i.listed_price }}</span>
-            <button type="submit" class="small">Cancel</button>
-          </form>
-        {% elif i.status == 'available' %}
-          <form method="POST" action="{{ url_for('sell', inventory_item_id=i.inventory_item_id) }}" class="inline">
-            <input type="number" name="price" step="0.01" min="0.01" value="{{ i.estimated_price }}" required>
-            <button type="submit" class="small">List</button>
-          </form>
-        {% else %}
-          <span class="nocond">-</span>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p>Total value: <span class="balance">{{ total }} credits</span></p>
-  <p><a class="btn" href="{{ url_for('select_items') }}">+ Add more items</a></p>
+  <p>{{ items|length }} items &middot; total value <span class="inv-total">{{ total }} credits</span>
+     <a class="btn" href="{{ url_for('select_items') }}">+ Add more items</a></p>
 </div>
+
+{% if items %}
+<div class="market-grid">
+  {% for i in items %}
+  <div class="item-card inv-card">
+    <a class="img-link" href="{{ url_for('item_page', item_id=i.item_id) }}">
+      {% set pic = skin_image(i.weapon_type, i.skin_name) %}
+      <div class="img">
+        {% if pic %}<img src="{{ pic }}" alt="{{ i.skin_name }}" loading="lazy">{% else %}<span>{{ i.weapon_type }}</span>{% endif %}
+      </div>
+    </a>
+    <div class="body">
+      <p class="name"><a href="{{ url_for('item_page', item_id=i.item_id) }}">{{ i.skin_name }}</a></p>
+      <p class="meta">
+        {{ i.weapon_type }} &middot;
+        <span class="cond cond-{{ i.item_condition|lower|replace(' ', '-') }}">{{ i.item_condition }}</span>
+      </p>
+      <p class="price">{{ i.estimated_price }} credits</p>
+      <p class="status status-{{ i.status }}">{{ i.status|replace('_', ' ')|capitalize }}</p>
+
+      {% if i.listing_id %}
+        <p class="nocond">Listed for {{ i.listed_price }}</p>
+        <div class="card-actions">
+          <a href="{{ url_for('listing_detail', listing_id=i.listing_id) }}">View listing</a>
+          <form method="POST" action="{{ url_for('cancel_listing', listing_id=i.listing_id) }}" class="inline">
+            <button type="submit" class="small btn-alt-small">Cancel</button>
+          </form>
+        </div>
+      {% elif i.status == 'available' %}
+        <form method="POST" action="{{ url_for('sell', inventory_item_id=i.inventory_item_id) }}" class="inline sell-form">
+          <input type="number" name="price" step="0.01" min="0.01" value="{{ i.estimated_price }}" required>
+          <button type="submit" class="small">List</button>
+        </form>
+      {% else %}
+        <p class="nocond">Reserved for a trade offer</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+  <div class="card">
+    <p>Your inventory is empty.</p>
+    <p><a class="btn" href="{{ url_for('select_items') }}">+ Add items</a></p>
+  </div>
+{% endif %}
 {% endblock %}
