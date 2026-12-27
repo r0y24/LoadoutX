@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import skin_card %}
 {% block content %}
 <div class="card">
   <h2>{{ seller.username }}'s inventory</h2>
@@ -14,48 +15,39 @@
   </p>
 
   <p>{{ items|length }} items, total value <span class="balance">{{ total }} credits</span></p>
-  
   {% if session.get('user_id') and session['user_id'] != seller.user_id %}
     <p><a class="btn" href="{{ url_for('trade_new', receiver_id=seller.user_id) }}">Offer a trade</a></p>
   {% endif %}
-
-  {% if items %}
-  <table>
-    <tr><th>Skin</th><th>Weapon</th><th>Condition</th><th>Value</th><th>Status</th></tr>
-    {% for i in items %}
-    <tr>
-      <td>{{ i.skin_name }}</td>
-      <td>{{ i.weapon_type }}</td>
-      <td>{{ i.item_condition }}</td>
-      <td>{{ i.estimated_price }}</td>
-      <td>
-        {% if i.listing_id %}
-          Listed for {{ i.listed_price }}
-          {% if session.get('user_id') %}
-            {% if session['user_id'] != seller.user_id %}
-              <form method="POST" action="{{ url_for('buy', listing_id=i.listing_id) }}" class="inline"
-                    onsubmit="return confirm('Buy {{ i.skin_name }} for {{ i.listed_price }} credits?');">
-                <button type="submit" class="small">Buy</button>
-              </form>
-            {% endif %}
-          {% else %}
-            <a href="{{ url_for('login') }}">Log in to buy</a>
-          {% endif %}
-        {% elif i.status == 'available' and session.get('user_id') and session['user_id'] != seller.user_id %}
-          <a href="{{ url_for('trade_new', receiver_id=seller.user_id, want=i.inventory_item_id) }}">Offer trade</a>
-        {% elif i.status == 'in_trade' %}
-          <span class="nocond">In a trade</span>
-        {% else %}
-          <span class="nocond">Not for sale</span>
-        {% endif %}
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% else %}
-    <p>This user has no items.</p>
-  {% endif %}
 </div>
+
+{% if items %}
+<div class="market-grid">
+  {% for i in items %}
+    {% call skin_card(i.weapon_type, i.skin_name, i.item_condition, i.estimated_price) %}
+      {% if i.listing_id %}
+        <p class="nocond">Listed for {{ i.listed_price }}</p>
+        <div class="card-actions">
+          <a href="{{ url_for('listing_detail', listing_id=i.listing_id) }}">View listing</a>
+          {% if session.get('user_id') and session['user_id'] != seller.user_id %}
+            <form method="POST" action="{{ url_for('buy', listing_id=i.listing_id) }}" class="inline"
+                  onsubmit="return confirm('Buy {{ i.skin_name }} for {{ i.listed_price }} credits?');">
+              <button type="submit" class="small">Buy</button>
+            </form>
+          {% endif %}
+        </div>
+      {% elif i.status == 'available' and session.get('user_id') and session['user_id'] != seller.user_id %}
+        <a href="{{ url_for('trade_new', receiver_id=seller.user_id, want=i.inventory_item_id) }}">Offer trade</a>
+      {% elif i.status == 'in_trade' %}
+        <p class="nocond">In a trade</p>
+      {% else %}
+        <p class="nocond">Not for sale</p>
+      {% endif %}
+    {% endcall %}
+  {% endfor %}
+</div>
+{% else %}
+  <div class="card"><p>This user has no items.</p></div>
+{% endif %}
 
 <div class="card">
   <h2>Reviews</h2>

@@ -1,36 +1,41 @@
 {% extends "base.html" %}
+{% from "_macros.html" import skin_card %}
 {% block content %}
 <div class="card">
   <h2>Trade with {{ receiver.username }}</h2>
   <p><a href="{{ url_for('home') }}">&larr; Back to marketplace</a></p>
-  <p class="nocond">Tick one or more items on each side. Only items that are available (not listed for sale and not in another trade) are shown.</p>
+  <p class="nocond">Click the items you want on each side (a tick appears in the corner). Only items that are available (not listed for sale and not in another trade) are shown.</p>
 
   <form method="POST">
     <div class="trade-columns">
       <div>
         <h3>Your items to offer</h3>
-        {% for m in my_items %}
-          <label class="pick">
-            <input type="checkbox" name="offered_ids" value="{{ m.inventory_item_id }}" data-value="{{ m.estimated_price }}">
-            {{ m.skin_name }} ({{ m.weapon_type }}, {{ m.item_condition }}) &mdash; {{ m.estimated_price }}
-          </label>
-        {% else %}
-          <p class="nocond">You have no available items.</p>
-        {% endfor %}
+        <div class="tile-grid">
+          {% for m in my_items %}
+            <label class="select-card">
+              <input type="checkbox" name="offered_ids" value="{{ m.inventory_item_id }}" data-value="{{ m.estimated_price }}">
+              {{ skin_card(m.weapon_type, m.skin_name, m.item_condition, m.estimated_price) }}
+            </label>
+          {% else %}
+            <p class="nocond">You have no available items.</p>
+          {% endfor %}
+        </div>
         <p>Offering: <strong id="offered-total">0.00</strong> credits</p>
       </div>
 
       <div>
         <h3>{{ receiver.username }}'s items you want</h3>
-        {% for t in their_items %}
-          <label class="pick">
-            <input type="checkbox" name="requested_ids" value="{{ t.inventory_item_id }}" data-value="{{ t.estimated_price }}"
-                   {% if want == t.inventory_item_id %}checked{% endif %}>
-            {{ t.skin_name }} ({{ t.weapon_type }}, {{ t.item_condition }}) &mdash; {{ t.estimated_price }}
-          </label>
-        {% else %}
-          <p class="nocond">{{ receiver.username }} has no available items.</p>
-        {% endfor %}
+        <div class="tile-grid">
+          {% for t in their_items %}
+            <label class="select-card">
+              <input type="checkbox" name="requested_ids" value="{{ t.inventory_item_id }}" data-value="{{ t.estimated_price }}"
+                     {% if want == t.inventory_item_id %}checked{% endif %}>
+              {{ skin_card(t.weapon_type, t.skin_name, t.item_condition, t.estimated_price) }}
+            </label>
+          {% else %}
+            <p class="nocond">{{ receiver.username }} has no available items.</p>
+          {% endfor %}
+        </div>
         <p>Requesting: <strong id="requested-total">0.00</strong> credits</p>
       </div>
     </div>

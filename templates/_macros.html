@@ -1,0 +1,18 @@
+{# One skin block, the same look everywhere. Use {% call skin_card(...) %} to add extra content under it. #}
+{% macro skin_card(weapon_type, skin_name, condition, price) %}
+{% set pic = skin_image(weapon_type, skin_name) %}
+<div class="item-card plain-card">
+  <div class="img">
+    {% if pic %}<img src="{{ pic }}" alt="{{ skin_name }}" loading="lazy">{% else %}<span>{{ weapon_type }}</span>{% endif %}
+  </div>
+  <div class="body">
+    <p class="name">{{ skin_name }}</p>
+    <p class="meta">
+      {{ weapon_type }} &middot;
+      <span class="cond cond-{{ condition|lower|replace(' ', '-') }}">{{ condition }}</span>
+    </p>
+    <p class="price">{{ price }} credits</p>
+    {% if caller %}{{ caller() }}{% endif %}
+  </div>
+</div>
+{% endmacro %}
