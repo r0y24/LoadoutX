@@ -4,12 +4,12 @@
   <meta charset="UTF-8">
   <title>LoadoutX</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.png') }}">
 </head>
 <body>
   <nav>
     <a class="logo" href="{{ url_for('home') }}">
-      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="LoadoutX">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="LoadoutX">
     </a>
     {% if session.get('username') %}
       <div class="nav-right">

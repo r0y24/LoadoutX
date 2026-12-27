@@ -158,3 +158,6 @@ button.btn-alt-small { background: transparent; color: #ff9d2e; border: 1px soli
 .purchase-row { display: flex; gap: 16px; align-items: flex-start; }
 .purchase-card { width: 170px; flex: none; }
 .purchase-info { flex: 1; }
+
+.logo { display: flex; align-items: center; }
+.logo img { height: 36px; width: auto; display: block; }
