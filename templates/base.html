@@ -4,10 +4,13 @@
   <meta charset="UTF-8">
   <title>LoadoutX</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/logo.svg') }}">
 </head>
 <body>
   <nav>
-    <a class="logo" href="{{ url_for('home') }}">LoadoutX</a>
+    <a class="logo" href="{{ url_for('home') }}">
+      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="LoadoutX">
+    </a>
     {% if session.get('username') %}
       <div class="nav-right">
         {% if nav_balance is not none %}
